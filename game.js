@@ -81,6 +81,13 @@ let activeInteractable = null;
 let openMessage = null;
 let ripple = null; // { x, y, radius, alpha }
 
+// Locked botanical gate opened by aligning all 3 clepsydra meters
+const gate = {
+  unlocked: false,
+  openProgress: 0, // 0 = closed, 1 = fully open
+  unlockFlash: 0,
+};
+
 window.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (key === "a" || e.key === "ArrowLeft") {
@@ -749,7 +756,11 @@ function drawMeasurementHUD() {
   ctx.textBaseline = "top";
   ctx.fillText("VESSEL LEVELS", panelX + 12, panelY + 9);
 
-  if (allMatched) {
+  if (gate.unlocked) {
+    ctx.fillStyle = "#9de8c2";
+    ctx.textAlign = "right";
+    ctx.fillText("GATE OPEN", panelX + panelW - 12, panelY + 9);
+  } else if (allMatched) {
     ctx.fillStyle = "#ffe596";
     ctx.textAlign = "right";
     ctx.fillText("ALL MATCHED", panelX + panelW - 12, panelY + 9);
@@ -798,6 +809,147 @@ function drawMeasurementHUD() {
     ctx.textAlign = "right";
     ctx.fillText(`${pct}% (${ml}mL)`, panelX + panelW - 12, ry + 1);
   });
+}
+
+function drawBotanicalGate() {
+  const gateW = 148;
+  const gateH = 220;
+  const gateX = W / 2 - gateW / 2;
+  const gateTop = FLOOR_Y - gateH;
+  const slide = gate.openProgress * (gateW / 2 - 8);
+
+  // Soft golden-teal garden glow pouring through the open gate
+  if (gate.openProgress > 0.02) {
+    ctx.save();
+    const glowGrad = ctx.createRadialGradient(
+      W / 2,
+      FLOOR_Y - 80,
+      10,
+      W / 2,
+      FLOOR_Y - 80,
+      130 * gate.openProgress + 30
+    );
+    glowGrad.addColorStop(0, `rgba(195, 240, 210, ${0.38 * gate.openProgress})`);
+    glowGrad.addColorStop(0.55, `rgba(110, 185, 155, ${0.14 * gate.openProgress})`);
+    glowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(gateX - 40, gateTop - 20, gateW + 80, gateH + 30);
+    ctx.restore();
+  }
+
+  // Dark archway stone frame
+  ctx.strokeStyle = "#1c282c";
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(gateX - 4, FLOOR_Y);
+  ctx.lineTo(gateX - 4, gateTop + 68);
+  ctx.arc(W / 2, gateTop + 68, gateW / 2 + 4, Math.PI, 0, false);
+  ctx.lineTo(gateX + gateW + 4, FLOOR_Y);
+  ctx.stroke();
+
+  // Clip gate doors inside archway opening
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(gateX, FLOOR_Y);
+  ctx.lineTo(gateX, gateTop + 68);
+  ctx.arc(W / 2, gateTop + 68, gateW / 2, Math.PI, 0, false);
+  ctx.lineTo(gateX + gateW, FLOOR_Y);
+  ctx.closePath();
+  ctx.clip();
+
+  // Left and right wrought-iron botanical gate panels
+  for (const side of [-1, 1]) {
+    const panelW = gateW / 2;
+    const px = side === -1 ? gateX - slide : W / 2 + slide;
+
+    // Backing tint
+    ctx.fillStyle = "rgba(8, 16, 18, 0.72)";
+    ctx.fillRect(px, gateTop, panelW, gateH);
+
+    // Outer frame
+    ctx.strokeStyle = "#1a2826";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(px + 2, gateTop + 2, panelW - 4, gateH - 4);
+
+    // Vertical iron bars
+    ctx.strokeStyle = "#263b36";
+    ctx.lineWidth = 2.5;
+    for (let b = 1; b <= 3; b++) {
+      const bx = px + (panelW * b) / 4;
+      ctx.beginPath();
+      ctx.moveTo(bx, gateTop + 8);
+      ctx.lineTo(bx, FLOOR_Y);
+      ctx.stroke();
+    }
+
+    // Botanical curved vine scrollwork & brass leaves
+    ctx.strokeStyle = "#3f6354";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px + panelW / 2, FLOOR_Y - 12);
+    ctx.bezierCurveTo(
+      px + (side === -1 ? 10 : panelW - 10),
+      FLOOR_Y - 75,
+      px + (side === -1 ? panelW - 10 : 10),
+      gateTop + 100,
+      px + panelW / 2,
+      gateTop + 56
+    );
+    ctx.stroke();
+
+    ctx.fillStyle = "#b89552";
+    for (let l = 0; l < 4; l++) {
+      const ly = FLOOR_Y - 38 - l * 38;
+      const lx = px + panelW / 2 + (l % 2 === 0 ? -12 : 12);
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 7, 3.2, l % 2 === 0 ? -0.5 : 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Central brass seal / lock when closed
+  if (gate.openProgress < 0.15) {
+    const lockAlpha = 1 - gate.openProgress / 0.15;
+    ctx.globalAlpha = lockAlpha;
+    const sealY = FLOOR_Y - 108;
+
+    ctx.fillStyle = gate.unlocked ? "#ffe8a3" : "#223034";
+    ctx.strokeStyle = gate.unlocked ? "#ffe8a3" : "#9c834c";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(W / 2, sealY, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Lock keyhole or unlocked ring
+    ctx.fillStyle = gate.unlocked ? "#234a3a" : "#d4b46c";
+    if (!gate.unlocked) {
+      ctx.beginPath();
+      ctx.arc(W / 2, sealY - 2, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(W / 2 - 2, sealY + 1, 4, 6);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+
+  // Status badge above the gate arch
+  ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = gate.unlocked ? "#9de8c2" : "rgba(220, 200, 145, 0.8)";
+  ctx.fillText(
+    gate.unlocked ? "BOTANICAL GATE OPEN" : "LOCKED • ALIGN ALL 3 VESSELS",
+    W / 2,
+    gateTop - 12
+  );
+
+  // Golden flash when unlocking
+  if (gate.unlockFlash > 0) {
+    ctx.fillStyle = `rgba(255, 240, 185, ${gate.unlockFlash * 0.4})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 }
 
 function drawClepsydras() {
@@ -1073,6 +1225,22 @@ function update(dt) {
     }
   }
 
+  // Unlock botanical gate when all 3 clepsydra meters align
+  const allAligned = clepsydras.every(
+    (c) => Math.abs(c.level - clepsydras[0].level) <= 0.05
+  );
+  if (allAligned && !gate.unlocked) {
+    gate.unlocked = true;
+    gate.unlockFlash = 1;
+    openMessage = "All three vessel meters aligned! The botanical gate has unlocked.";
+  }
+  if (gate.unlocked && gate.openProgress < 1) {
+    gate.openProgress = Math.min(1, gate.openProgress + dt * 0.45);
+  }
+  if (gate.unlockFlash > 0) {
+    gate.unlockFlash = Math.max(0, gate.unlockFlash - dt * 1.4);
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -1088,6 +1256,7 @@ function render() {
   drawFloor();
   drawHangingVines();
   drawPlantsAndFlowers();
+  drawBotanicalGate();
   drawClepsydras();
   drawPlayer();
   drawMotes();
