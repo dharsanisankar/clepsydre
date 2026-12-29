@@ -691,18 +691,117 @@ function drawClepsydra(c) {
   ctx.fillRect(barX, barY, barW, barH);
   ctx.fillStyle = c.fluidColor;
   ctx.fillRect(barX, barY, barW * c.level, barH);
-  ctx.strokeStyle = "rgba(200, 180, 130, 0.5)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = c.matched ? "#fff0b5" : "rgba(200, 180, 130, 0.5)";
+  ctx.lineWidth = c.matched ? 1.5 : 1;
   ctx.strokeRect(barX, barY, barW, barH);
 
-  ctx.fillStyle = "#dce6ea";
-  ctx.font = "11px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = c.matched ? "#fff0b5" : "#dce6ea";
+  ctx.font = "10px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(`${Math.round(c.level * 100)}%`, x, barY + 8);
+  ctx.fillText(`${Math.round(c.level * 100)}% • ${Math.round(c.level * 250)}mL`, x, barY + 8);
+}
+
+function drawMatchingLinks() {
+  for (let i = 0; i < clepsydras.length; i++) {
+    for (let j = i + 1; j < clepsydras.length; j++) {
+      const a = clepsydras[i];
+      const b = clepsydras[j];
+      if (Math.abs(a.level - b.level) <= 0.05) {
+        const pulse = 0.4 + 0.35 * Math.sin(time * 4);
+        const yA = FLOOR_Y - 122 + (1 - a.level) * 48;
+        const yB = FLOOR_Y - 122 + (1 - b.level) * 48;
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 240, 180, ${pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, yA);
+        ctx.lineTo(b.x, yB);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+}
+
+function drawMeasurementHUD() {
+  const panelW = 248;
+  const panelH = 96;
+  const panelX = W - panelW - 32;
+  const panelY = 14;
+
+  ctx.fillStyle = "rgba(10, 16, 22, 0.82)";
+  ctx.strokeStyle = "rgba(190, 175, 130, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  const allMatched = clepsydras.every((c) => Math.abs(c.level - clepsydras[0].level) <= 0.05);
+  const anyMatched = clepsydras.some((c) => c.matched);
+
+  ctx.fillStyle = "#e8e3d3";
+  ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText("VESSEL LEVELS", panelX + 12, panelY + 9);
+
+  if (allMatched) {
+    ctx.fillStyle = "#ffe596";
+    ctx.textAlign = "right";
+    ctx.fillText("ALL MATCHED", panelX + panelW - 12, panelY + 9);
+  } else if (anyMatched) {
+    ctx.fillStyle = "#ffe596";
+    ctx.textAlign = "right";
+    ctx.fillText("MATCH FOUND", panelX + panelW - 12, panelY + 9);
+  } else {
+    ctx.fillStyle = "#7e8e9b";
+    ctx.textAlign = "right";
+    ctx.fillText("±5% TOL", panelX + panelW - 12, panelY + 9);
+  }
+
+  clepsydras.forEach((c, idx) => {
+    const ry = panelY + 30 + idx * 20;
+    const pct = Math.round(c.level * 100);
+    const ml = Math.round(c.level * 250);
+
+    // Name dot
+    ctx.fillStyle = c.fluidColor;
+    ctx.beginPath();
+    ctx.arc(panelX + 16, ry + 6, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Short label
+    ctx.fillStyle = c.matched ? "#fff0b5" : "#c7d4da";
+    ctx.font = "11px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(c.name.split(" ")[0], panelX + 26, ry + 1);
+
+    // Mini level bar
+    const bx = panelX + 94;
+    const bw = 64;
+    ctx.fillStyle = "#0b1114";
+    ctx.fillRect(bx, ry + 3, bw, 6);
+    ctx.fillStyle = c.fluidColor;
+    ctx.fillRect(bx, ry + 3, bw * c.level, 6);
+    if (c.matched) {
+      ctx.strokeStyle = "#ffe596";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, ry + 3, bw, 6);
+    }
+
+    // Readout
+    ctx.fillStyle = c.matched ? "#ffe596" : "#dce6ea";
+    ctx.textAlign = "right";
+    ctx.fillText(`${pct}% (${ml}mL)`, panelX + panelW - 12, ry + 1);
+  });
 }
 
 function drawClepsydras() {
+  drawMatchingLinks();
   for (const c of clepsydras) {
     drawClepsydra(c);
   }
@@ -961,6 +1060,19 @@ function update(dt) {
     }
   }
 
+  // Detect matching vessel levels (within ±5% tolerance)
+  for (const c of clepsydras) {
+    c.matched = false;
+  }
+  for (let i = 0; i < clepsydras.length; i++) {
+    for (let j = i + 1; j < clepsydras.length; j++) {
+      if (Math.abs(clepsydras[i].level - clepsydras[j].level) <= 0.05) {
+        clepsydras[i].matched = true;
+        clepsydras[j].matched = true;
+      }
+    }
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -981,6 +1093,7 @@ function render() {
   drawMotes();
   drawVignette();
   drawInteractionUI();
+  drawMeasurementHUD();
 }
 
 function gameLoop(timestamp) {
