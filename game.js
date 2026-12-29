@@ -110,6 +110,21 @@ const tutorial = {
 
 let levelComplete = false;
 
+// Multi-stage vessel alignment meter sequences
+const meterSequences = [
+  { name: "DAWN", targets: [0.5, 0.75, 0.5] },
+  { name: "DUSK", targets: [0.25, 0.5, 1.0] },
+  { name: "ECLIPSE", targets: [0.75, 0.25, 0.75] },
+];
+let currentSequence = 0;
+
+function applySequenceTargets() {
+  const seq = meterSequences[currentSequence];
+  clepsydras.forEach((c, idx) => {
+    c.targetLevel = seq.targets[idx];
+  });
+}
+
 // Multiple connected glass chambers in the larger botanical conservatory
 const chambers = [
   { id: "west", name: "West Orchid Wing", skyTop: "#070914", skyMid: "#13172b", skyBot: "#1b2433", accent: "#c79de8" },
@@ -149,6 +164,8 @@ window.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (key === "r" && levelComplete) {
     levelComplete = false;
+    currentSequence = 0;
+    applySequenceTargets();
     gate.unlocked = false;
     gate.stage = "locked";
     gate.sequenceTimer = 0;
@@ -926,7 +943,8 @@ function drawMeasurementHUD() {
   ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("VESSEL LEVELS", panelX + 12, panelY + 9);
+  const seq = meterSequences[Math.min(currentSequence, meterSequences.length - 1)];
+  ctx.fillText(`SEQ ${Math.min(currentSequence + 1, meterSequences.length)}/${meterSequences.length} • ${seq.name}`, panelX + 12, panelY + 9);
 
   if (gate.unlocked) {
     ctx.fillStyle = "#9de8c2";
@@ -977,9 +995,10 @@ function drawMeasurementHUD() {
     }
 
     // Readout
-    ctx.fillStyle = c.matched ? "#ffe596" : "#dce6ea";
+    const tgtPct = Math.round(c.targetLevel * 100);
+    ctx.fillStyle = c.matched ? "#9de8c2" : "#dce6ea";
     ctx.textAlign = "right";
-    ctx.fillText(`${pct}% (${ml}mL)`, panelX + panelW - 12, ry + 1);
+    ctx.fillText(`${pct}% / ${tgtPct}%`, panelX + panelW - 12, ry + 1);
   });
 }
 
@@ -1735,13 +1754,22 @@ function update(dt) {
     c.matched = Math.abs(c.level - c.targetLevel) <= 0.05;
   }
 
-  // Fixed 3-stage gate opening sequence when all 3 vessels match their target
+  // Advance through all 3 meter sequences, then trigger the exit gate opening sequence
   const allAligned = clepsydras.every((c) => c.matched);
   if (allAligned && !gate.unlocked) {
-    gate.unlocked = true;
-    gate.stage = "charging";
-    gate.sequenceTimer = 0;
-    openMessage = "Targets aligned! Initiating botanical gate opening sequence...";
+    if (currentSequence < meterSequences.length - 1) {
+      currentSequence += 1;
+      applySequenceTargets();
+      gate.unlockFlash = 0.7;
+      ripple = { x: W / 2, y: FLOOR_Y - 108, radius: 14, alpha: 0.8 };
+      const nextSeq = meterSequences[currentSequence];
+      openMessage = `Sequence matched! Next combination: ${nextSeq.name} (${currentSequence + 1}/${meterSequences.length}).`;
+    } else {
+      gate.unlocked = true;
+      gate.stage = "charging";
+      gate.sequenceTimer = 0;
+      openMessage = "All 3 sequences aligned! Initiating botanical gate opening sequence...";
+    }
   }
   if (gate.unlocked && gate.stage !== "open") {
     gate.sequenceTimer += dt;
