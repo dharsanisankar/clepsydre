@@ -25,27 +25,57 @@ const keys = {
   right: false,
 };
 
-// Interactive objects in the conservatory
-const interactables = [
+// Pressed-flora clepsydra devices with vessel levels (0..1)
+const clepsydras = [
   {
-    id: "left-bed",
-    x: 158,
-    label: "Moonlit Ferns & Lavender",
-    message: "Cool dew clings to the lavender petals. They bloom brightest under the glass dome.",
+    id: "clepsydra-lavender",
+    x: 245,
+    name: "Lavender Clepsydra",
+    fluidColor: "#b892d4",
+    fluidGlow: "rgba(184, 146, 212, 0.35)",
+    floraColor: "#2d1f3d",
+    level: 0.78, // upper vessel fill (1 = full, 0 = empty)
+    drainRate: 0.018,
+    dropTimer: 0,
+    drops: [],
+    note: "Pressed lavender steeped in rainwater. Press E to invert and refill.",
   },
   {
-    id: "center-pool",
+    id: "clepsydra-moonflower",
     x: W / 2,
-    label: "Reflection Basin",
-    message: "Still water mirrors the arched ironwork and the pale moon overhead.",
+    name: "Moonflower Clepsydra",
+    fluidColor: "#7fd8cf",
+    fluidGlow: "rgba(127, 216, 207, 0.38)",
+    floraColor: "#163834",
+    level: 0.54,
+    drainRate: 0.014,
+    dropTimer: 0.4,
+    drops: [],
+    note: "A moonflower vessel tuned to the midnight tide. Press E to invert and refill.",
   },
   {
-    id: "right-bed",
-    x: 642,
-    label: "Night-Blooming Flowers",
-    message: "Soft bioluminescent blossoms hum faintly as your lantern passes nearby.",
+    id: "clepsydra-amber",
+    x: 555,
+    name: "Amber Blossom Clepsydra",
+    fluidColor: "#e6b86a",
+    fluidGlow: "rgba(230, 184, 106, 0.36)",
+    floraColor: "#422c10",
+    level: 0.32,
+    drainRate: 0.022,
+    dropTimer: 0.8,
+    drops: [],
+    note: "Golden petal infusion marking the quiet hours. Press E to invert and refill.",
   },
 ];
+
+// Interactive objects in the conservatory
+const interactables = clepsydras.map((c) => ({
+  id: c.id,
+  x: c.x,
+  label: c.name,
+  message: c.note,
+  clepsydra: c,
+}));
 
 let activeInteractable = null;
 let openMessage = null;
@@ -62,7 +92,11 @@ window.addEventListener("keydown", (e) => {
     if (openMessage) {
       openMessage = null;
     } else if (activeInteractable) {
-      openMessage = activeInteractable.message;
+      if (activeInteractable.clepsydra) {
+        activeInteractable.clepsydra.level = 1;
+        activeInteractable.clepsydra.drops = [];
+      }
+      openMessage = `${activeInteractable.label} inverted and refilled. ${activeInteractable.message}`;
       player.interactPulse = 0.6;
       ripple = { x: activeInteractable.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
     }
@@ -470,6 +504,210 @@ function drawMotes() {
   }
 }
 
+function drawPressedFlora(cx, bottomY, height, color) {
+  ctx.save();
+  ctx.translate(cx, bottomY);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.65;
+  ctx.lineWidth = 1.6;
+
+  // Delicate pressed stem
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(2, -height * 0.5, -1, -height);
+  ctx.stroke();
+
+  // Tiny pressed leaves along the stem
+  for (let i = 1; i <= 4; i++) {
+    const t = i / 5;
+    const ly = -height * t;
+    const dir = i % 2 === 0 ? 1 : -1;
+    ctx.beginPath();
+    ctx.ellipse(dir * 5.5, ly, 5, 2.2, dir * -0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Top blossom silhouette
+  ctx.beginPath();
+  ctx.arc(-1, -height - 2, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawClepsydra(c) {
+  const x = c.x;
+  const baseY = FLOOR_Y + 4;
+  const pedW = 54;
+  const pedH = 38;
+
+  // Pedestal base
+  ctx.fillStyle = "#162024";
+  ctx.fillRect(x - pedW / 2, baseY - pedH, pedW, pedH);
+  ctx.fillStyle = "#243238";
+  ctx.fillRect(x - pedW / 2 - 4, baseY - pedH - 5, pedW + 8, 6);
+  ctx.fillStyle = "#0e1518";
+  ctx.fillRect(x - pedW / 2 - 5, baseY - 4, pedW + 10, 6);
+
+  // Brass frame pillars
+  const standTop = baseY - pedH - 134;
+  const standBot = baseY - pedH - 6;
+  ctx.strokeStyle = "#b89552";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 24, standBot);
+  ctx.lineTo(x - 24, standTop);
+  ctx.moveTo(x + 24, standBot);
+  ctx.lineTo(x + 24, standTop);
+  ctx.stroke();
+
+  // Top & bottom brass caps
+  ctx.fillStyle = "#c9a45c";
+  ctx.fillRect(x - 28, standTop - 4, 56, 6);
+  ctx.fillRect(x - 28, standBot - 2, 56, 5);
+
+  // Upper vessel geometry
+  const vw = 34;
+  const vh = 48;
+  const upperTop = standTop + 8;
+  const upperBot = upperTop + vh;
+
+  // Lower vessel geometry
+  const lowerBot = standBot - 6;
+  const lowerTop = lowerBot - vh;
+
+  // Brass drip spout connecting vessels
+  ctx.fillStyle = "#9c7c3e";
+  ctx.fillRect(x - 2.5, upperBot, 5, lowerTop - upperBot);
+
+  // Soft fluid glow behind device
+  const glow = ctx.createRadialGradient(x, (upperTop + lowerBot) / 2, 8, x, (upperTop + lowerBot) / 2, 68);
+  glow.addColorStop(0, c.fluidGlow);
+  glow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, (upperTop + lowerBot) / 2, 68, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Draw Upper Vessel (draining)
+  const upperFillH = vh * c.level;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x - vw / 2, upperTop, vw, vh, 6);
+  ctx.clip();
+
+  ctx.fillStyle = "rgba(180, 220, 230, 0.08)";
+  ctx.fillRect(x - vw / 2, upperTop, vw, vh);
+
+  if (upperFillH > 0.5) {
+    ctx.fillStyle = c.fluidColor;
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(x - vw / 2, upperBot - upperFillH, vw, upperFillH);
+
+    // Subtle meniscus highlight
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x - vw / 2, upperBot - upperFillH, vw, 1.5);
+  }
+  ctx.globalAlpha = 1;
+  drawPressedFlora(x, upperBot - 3, vh - 14, c.floraColor);
+  ctx.restore();
+
+  // Upper vessel glass outline & tick marks
+  ctx.strokeStyle = "rgba(210, 238, 245, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x - vw / 2, upperTop, vw, vh, 6);
+  ctx.stroke();
+
+  // Etched level indicator ticks (upper)
+  ctx.strokeStyle = "rgba(220, 200, 150, 0.65)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    const ty = upperBot - (vh * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(x + vw / 2 - 6, ty);
+    ctx.lineTo(x + vw / 2, ty);
+    ctx.stroke();
+  }
+
+  // Draw Lower Vessel (filling)
+  const lowerLevel = 1 - c.level;
+  const lowerFillH = vh * lowerLevel;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x - vw / 2, lowerTop, vw, vh, 6);
+  ctx.clip();
+
+  ctx.fillStyle = "rgba(180, 220, 230, 0.08)";
+  ctx.fillRect(x - vw / 2, lowerTop, vw, vh);
+
+  if (lowerFillH > 0.5) {
+    ctx.fillStyle = c.fluidColor;
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(x - vw / 2, lowerBot - lowerFillH, vw, lowerFillH);
+
+    // Meniscus highlight
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x - vw / 2, lowerBot - lowerFillH, vw, 1.5);
+  }
+  ctx.globalAlpha = 1;
+  drawPressedFlora(x, lowerBot - 3, vh - 16, c.floraColor);
+  ctx.restore();
+
+  // Lower vessel glass outline & tick marks
+  ctx.strokeStyle = "rgba(210, 238, 245, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x - vw / 2, lowerTop, vw, vh, 6);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(220, 200, 150, 0.65)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    const ty = lowerBot - (vh * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(x + vw / 2 - 6, ty);
+    ctx.lineTo(x + vw / 2, ty);
+    ctx.stroke();
+  }
+
+  // Falling water drops between upper & lower vessels
+  ctx.fillStyle = c.fluidColor;
+  for (const drop of c.drops) {
+    ctx.beginPath();
+    ctx.ellipse(x, drop.y, 1.8, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Diegetic vessel level indicator bar & % readout on pedestal
+  const barW = 38;
+  const barH = 5;
+  const barX = x - barW / 2;
+  const barY = baseY - pedH + 10;
+
+  ctx.fillStyle = "#0b1114";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = c.fluidColor;
+  ctx.fillRect(barX, barY, barW * c.level, barH);
+  ctx.strokeStyle = "rgba(200, 180, 130, 0.5)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  ctx.fillStyle = "#dce6ea";
+  ctx.font = "11px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(`${Math.round(c.level * 100)}%`, x, barY + 8);
+}
+
+function drawClepsydras() {
+  for (const c of clepsydras) {
+    drawClepsydra(c);
+  }
+}
+
 function drawPlayer() {
   const bob = player.moving ? Math.abs(Math.sin(player.walkCycle)) * 4 : Math.sin(time * 2) * 1.2;
   const px = player.x;
@@ -597,7 +835,7 @@ function drawInteractionUI() {
   if (activeInteractable && !openMessage) {
     const floatY = Math.sin(time * 3) * 3;
     const promptX = activeInteractable.x;
-    const promptY = FLOOR_Y - 128 + floatY;
+    const promptY = FLOOR_Y - 196 + floatY;
     const text = `[E] ${activeInteractable.label}`;
 
     ctx.font = "13px system-ui, -apple-system, sans-serif";
@@ -704,6 +942,25 @@ function update(dt) {
     }
   }
 
+  // Update pressed-flora clepsydra vessels & dripping water
+  for (const c of clepsydras) {
+    if (c.level > 0) {
+      c.level = Math.max(0, c.level - c.drainRate * dt);
+      c.dropTimer += dt;
+      if (c.dropTimer > 0.55) {
+        c.dropTimer = 0;
+        c.drops.push({ y: FLOOR_Y - 108, speed: 65 });
+      }
+    }
+    for (let i = c.drops.length - 1; i >= 0; i--) {
+      const drop = c.drops[i];
+      drop.y += drop.speed * dt;
+      if (drop.y > FLOOR_Y - 50) {
+        c.drops.splice(i, 1);
+      }
+    }
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -719,6 +976,7 @@ function render() {
   drawFloor();
   drawHangingVines();
   drawPlantsAndFlowers();
+  drawClepsydras();
   drawPlayer();
   drawMotes();
   drawVignette();
