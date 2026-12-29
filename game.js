@@ -283,6 +283,14 @@ const spores = Array.from({ length: 34 }, () => ({
   phase: Math.random() * Math.PI * 2,
 }));
 
+// Moving spore drift clouds & changing floor contamination zones
+const sporeClouds = [
+  { x: 160, y: 310, rx: 95, ry: 44, speedX: 22, phase: 0.4 },
+  { x: 460, y: 365, rx: 115, ry: 48, speedX: -18, phase: 1.9 },
+  { x: 690, y: 275, rx: 88, ry: 38, speedX: 15, phase: 3.1 },
+];
+let playerInSporeZone = false;
+
 // Ambient floating dust motes / fireflies
 const motes = Array.from({ length: 42 }, (_, i) => ({
   x: Math.random() * W,
@@ -1475,6 +1483,48 @@ function drawSporeDrift() {
   ctx.fillStyle = hazeGrad;
   ctx.fillRect(0, FLOOR_Y - 140, W, H - (FLOOR_Y - 140));
 
+  // Moving spore drift clouds & changing floor contamination zones
+  for (const cl of sporeClouds) {
+    const bob = Math.sin(time * 0.7 + cl.phase) * 8;
+    const cy = cl.y + bob;
+
+    // Cloud mist
+    const cloudGrad = ctx.createRadialGradient(cl.x, cy, 8, cl.x, cy, cl.rx);
+    cloudGrad.addColorStop(0, `rgba(170, 218, 108, ${0.22 + level * 0.16})`);
+    cloudGrad.addColorStop(0.55, `rgba(128, 178, 85, ${0.1 + level * 0.08})`);
+    cloudGrad.addColorStop(1, "rgba(100, 150, 70, 0)");
+    ctx.fillStyle = cloudGrad;
+    ctx.beginPath();
+    ctx.ellipse(cl.x, cy, cl.rx, cl.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Changing contamination zone directly beneath each moving cloud
+    const zW = cl.rx * 1.4;
+    const zX = cl.x - zW / 2;
+    const zoneAlpha = 0.25 + 0.18 * Math.sin(time * 2.5 + cl.phase);
+    const zGrad = ctx.createLinearGradient(0, FLOOR_Y - 2, 0, FLOOR_Y + 34);
+    zGrad.addColorStop(0, `rgba(182, 224, 118, ${zoneAlpha})`);
+    zGrad.addColorStop(1, "rgba(120, 168, 82, 0)");
+    ctx.fillStyle = zGrad;
+    ctx.fillRect(zX, FLOOR_Y - 2, zW, 36);
+
+    ctx.strokeStyle = `rgba(210, 240, 140, ${zoneAlpha * 1.4})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(zX, FLOOR_Y);
+    ctx.lineTo(zX + zW, FLOOR_Y);
+    ctx.stroke();
+  }
+
+  // Subtle warning badge above player when inside an active contamination zone
+  if (playerInSporeZone && !gate.unlocked) {
+    ctx.font = "bold 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = "#e8f29e";
+    ctx.fillText("⚠ SPORE ZONE", player.x, player.y - 84);
+  }
+
   // Slow drifting glowing spore particles
   const activeCount = Math.floor(spores.length * (0.25 + level * 0.75));
   for (let i = 0; i < activeCount; i++) {
@@ -1809,11 +1859,23 @@ function update(dt) {
     }
   }
 
-  // Slow spore-drift contamination (clears once gate opens)
+  // Move spore drift clouds & check changing contamination zones
+  playerInSporeZone = false;
+  for (const cl of sporeClouds) {
+    cl.x += cl.speedX * dt;
+    if (cl.x > W + cl.rx) cl.x = -cl.rx;
+    if (cl.x < -cl.rx) cl.x = W + cl.rx;
+    if (Math.abs(player.x - cl.x) < cl.rx * 0.7) {
+      playerInSporeZone = true;
+    }
+  }
+
+  // Slow spore-drift contamination (rises faster inside a zone, clears once gate opens)
   if (gate.unlocked) {
     contamination.level = Math.max(0, contamination.level - dt * 0.08);
   } else {
-    contamination.level = Math.min(1, contamination.level + contamination.rate * dt);
+    const zoneBoost = playerInSporeZone ? 2.4 : 1.0;
+    contamination.level = Math.min(1, contamination.level + contamination.rate * zoneBoost * dt);
   }
   for (const s of spores) {
     s.x += s.speedX * dt;
