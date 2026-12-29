@@ -108,6 +108,8 @@ const tutorial = {
   interacted: false,
 };
 
+let levelComplete = false;
+
 // Stationary sound-sensitive sentry & basic noise detection
 const sentry = {
   x: 695,
@@ -137,12 +139,31 @@ function emitNoise(x, y, intensity, maxRadius = 150) {
 
 window.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
+  if (key === "r" && levelComplete) {
+    levelComplete = false;
+    gate.unlocked = false;
+    gate.stage = "locked";
+    gate.sequenceTimer = 0;
+    gate.openProgress = 0;
+    contamination.level = 0.12;
+    sentry.alert = 0;
+    clepsydras[0].level = 1.0;
+    clepsydras[1].level = 0.25;
+    clepsydras[2].level = 0.75;
+    openMessage = null;
+    return;
+  }
   if (key === "a" || e.key === "ArrowLeft") {
     keys.left = true;
   } else if (key === "d" || e.key === "ArrowRight") {
     keys.right = true;
   } else if ((key === "e" || e.key === " ") && !e.repeat) {
     e.preventDefault();
+    if (gate.stage === "open" && Math.abs(player.x - W / 2) < 76) {
+      levelComplete = true;
+      openMessage = null;
+      return;
+    }
     if (openMessage) {
       openMessage = null;
     } else if (activeInteractable) {
@@ -1510,6 +1531,25 @@ function drawContaminationHUD() {
     ctx.textBaseline = "middle";
     ctx.fillText(text, W / 2, 26);
     ctx.restore();
+  }
+  // Level completion overlay
+  if (levelComplete) {
+    ctx.fillStyle = "rgba(6, 12, 16, 0.78)";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#9de8c2";
+    ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("CONSERVATORY CLEARED", W / 2, H / 2 - 18);
+
+    ctx.fillStyle = "#e8e3d3";
+    ctx.font = "15px system-ui, -apple-system, sans-serif";
+    ctx.fillText("All three clepsydra stations aligned • Exit gate unlocked", W / 2, H / 2 + 18);
+
+    ctx.fillStyle = "#9bb2ba";
+    ctx.font = "13px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press R to restart", W / 2, H / 2 + 48);
   }
 }
 
