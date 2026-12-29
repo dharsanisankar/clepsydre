@@ -8,6 +8,76 @@ const FLOOR_Y = 475;
 let time = 0;
 let lastTime = 0;
 
+// Player character (conservatory keeper with lantern)
+const player = {
+  x: W / 2,
+  y: FLOOR_Y + 26,
+  speed: 190,
+  dir: 1, // 1 = right, -1 = left
+  moving: false,
+  walkCycle: 0,
+  interactPulse: 0,
+};
+
+// Keyboard input state
+const keys = {
+  left: false,
+  right: false,
+};
+
+// Interactive objects in the conservatory
+const interactables = [
+  {
+    id: "left-bed",
+    x: 158,
+    label: "Moonlit Ferns & Lavender",
+    message: "Cool dew clings to the lavender petals. They bloom brightest under the glass dome.",
+  },
+  {
+    id: "center-pool",
+    x: W / 2,
+    label: "Reflection Basin",
+    message: "Still water mirrors the arched ironwork and the pale moon overhead.",
+  },
+  {
+    id: "right-bed",
+    x: 642,
+    label: "Night-Blooming Flowers",
+    message: "Soft bioluminescent blossoms hum faintly as your lantern passes nearby.",
+  },
+];
+
+let activeInteractable = null;
+let openMessage = null;
+let ripple = null; // { x, y, radius, alpha }
+
+window.addEventListener("keydown", (e) => {
+  const key = e.key.toLowerCase();
+  if (key === "a" || e.key === "ArrowLeft") {
+    keys.left = true;
+  } else if (key === "d" || e.key === "ArrowRight") {
+    keys.right = true;
+  } else if ((key === "e" || e.key === " ") && !e.repeat) {
+    e.preventDefault();
+    if (openMessage) {
+      openMessage = null;
+    } else if (activeInteractable) {
+      openMessage = activeInteractable.message;
+      player.interactPulse = 0.6;
+      ripple = { x: activeInteractable.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
+    }
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  const key = e.key.toLowerCase();
+  if (key === "a" || e.key === "ArrowLeft") {
+    keys.left = false;
+  } else if (key === "d" || e.key === "ArrowRight") {
+    keys.right = false;
+  }
+});
+
 // Ambient floating dust motes / fireflies
 const motes = Array.from({ length: 42 }, (_, i) => ({
   x: Math.random() * W,
@@ -400,6 +470,189 @@ function drawMotes() {
   }
 }
 
+function drawPlayer() {
+  const bob = player.moving ? Math.abs(Math.sin(player.walkCycle)) * 4 : Math.sin(time * 2) * 1.2;
+  const px = player.x;
+  const py = player.y - bob;
+  const d = player.dir;
+  const lanternSwing = player.moving ? Math.sin(player.walkCycle) * 4 : Math.sin(time * 1.6) * 1.5;
+
+  const lanternX = px + d * 24 + lanternSwing * 0.6;
+  const lanternY = py - 28;
+
+  // Warm lantern light pool illuminating the conservatory
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const lightRadius = 145 + player.interactPulse * 55;
+  const light = ctx.createRadialGradient(lanternX, lanternY, 6, lanternX, lanternY, lightRadius);
+  light.addColorStop(0, "rgba(255, 224, 150, 0.42)");
+  light.addColorStop(0.4, "rgba(235, 180, 95, 0.14)");
+  light.addColorStop(1, "rgba(200, 140, 60, 0)");
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.arc(lanternX, lanternY, lightRadius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(px, player.y + 2, 18, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Boots (animated when walking)
+  const step = player.moving ? Math.sin(player.walkCycle) * 6 : 0;
+  ctx.fillStyle = "#0e1217";
+  ctx.fillRect(px - 8 + step, player.y - 8, 7, 8);
+  ctx.fillRect(px + 2 - step, player.y - 8, 7, 8);
+
+  // Flowing dark botanical cloak
+  ctx.fillStyle = "#1b2833";
+  ctx.beginPath();
+  ctx.moveTo(px - 10, py - 52);
+  ctx.lineTo(px + 10, py - 52);
+  ctx.lineTo(px + 17 - d * 3, py - 6);
+  ctx.lineTo(px - 17 - d * 3, py - 6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cloak trim highlight
+  ctx.strokeStyle = "#354b57";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px - 14 - d * 2, py - 10);
+  ctx.lineTo(px + 14 - d * 2, py - 10);
+  ctx.stroke();
+
+  // Scarf
+  ctx.fillStyle = "#5c3b45";
+  ctx.beginPath();
+  ctx.roundRect(px - 11, py - 56, 22, 8, 4);
+  ctx.fill();
+  // Scarf tail
+  ctx.beginPath();
+  ctx.moveTo(px - d * 6, py - 50);
+  ctx.quadraticCurveTo(px - d * 18, py - 42 + bob, px - d * 22, py - 32 + bob * 1.2);
+  ctx.lineTo(px - d * 15, py - 30 + bob * 1.2);
+  ctx.quadraticCurveTo(px - d * 12, py - 40, px - d * 4, py - 48);
+  ctx.closePath();
+  ctx.fill();
+
+  // Head & face
+  ctx.fillStyle = "#d8c4b6";
+  ctx.beginPath();
+  ctx.arc(px + d * 1, py - 64, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hood
+  ctx.fillStyle = "#22323d";
+  ctx.beginPath();
+  ctx.arc(px - d * 1, py - 65, 11, Math.PI * 0.85, Math.PI * 2.15);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(px - d * 11, py - 62);
+  ctx.lineTo(px - d * 15, py - 52);
+  ctx.lineTo(px - d * 3, py - 54);
+  ctx.closePath();
+  ctx.fill();
+
+  // Arm holding lantern
+  ctx.strokeStyle = "#263844";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(px + d * 6, py - 46);
+  ctx.lineTo(lanternX, lanternY - 12);
+  ctx.stroke();
+
+  // Brass lantern handle & frame
+  ctx.strokeStyle = "#c9a45c";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(lanternX, lanternY - 12);
+  ctx.lineTo(lanternX, lanternY - 6);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffe5a3";
+  ctx.beginPath();
+  ctx.roundRect(lanternX - 4.5, lanternY - 6, 9, 12, 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#8a6a32";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(lanternX - 5, lanternY - 6, 10, 12);
+}
+
+function drawInteractionUI() {
+  // Expanding ripple when interacting
+  if (ripple) {
+    ctx.strokeStyle = `rgba(245, 224, 155, ${ripple.alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(ripple.x, ripple.y, ripple.radius, ripple.radius * 0.32, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Floating [E] prompt when near an interactable
+  if (activeInteractable && !openMessage) {
+    const floatY = Math.sin(time * 3) * 3;
+    const promptX = activeInteractable.x;
+    const promptY = FLOOR_Y - 128 + floatY;
+    const text = `[E] ${activeInteractable.label}`;
+
+    ctx.font = "13px system-ui, -apple-system, sans-serif";
+    const textW = ctx.measureText(text).width;
+    const boxW = textW + 20;
+    const boxH = 26;
+
+    ctx.fillStyle = "rgba(11, 18, 24, 0.85)";
+    ctx.strokeStyle = "rgba(210, 195, 145, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(promptX - boxW / 2, promptY - boxH / 2, boxW, boxH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f2e5bd";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, promptX, promptY);
+  }
+
+  // Message panel after pressing E / Space
+  if (openMessage) {
+    const panelW = 540;
+    const panelH = 62;
+    const panelX = (W - panelW) / 2;
+    const panelY = H - panelH - 18;
+
+    ctx.fillStyle = "rgba(10, 16, 22, 0.9)";
+    ctx.strokeStyle = "rgba(195, 180, 130, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e8e3d3";
+    ctx.font = "14px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(openMessage, W / 2, panelY + 26);
+
+    ctx.fillStyle = "#8c9aa8";
+    ctx.font = "11px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press E or Space to close", W / 2, panelY + 47);
+  }
+
+  // Subtle controls hint in top-left corner
+  ctx.fillStyle = "rgba(195, 215, 225, 0.55)";
+  ctx.font = "12px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText("A / D or ← / →  Move    •    E / Space  Interact", 36, 18);
+}
+
 function drawVignette() {
   const vig = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 520);
   vig.addColorStop(0, "rgba(0, 0, 0, 0)");
@@ -410,6 +663,47 @@ function drawVignette() {
 
 function update(dt) {
   time += dt;
+
+  // Player movement
+  const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (moveDir !== 0) {
+    player.x += moveDir * player.speed * dt;
+    player.x = Math.max(54, Math.min(W - 54, player.x));
+    player.dir = moveDir;
+    player.moving = true;
+    player.walkCycle += dt * 9;
+  } else {
+    player.moving = false;
+  }
+
+  if (player.interactPulse > 0) {
+    player.interactPulse = Math.max(0, player.interactPulse - dt * 1.4);
+  }
+
+  // Check nearest interactable
+  let nearest = null;
+  let bestDist = 72;
+  for (const item of interactables) {
+    const dist = Math.abs(player.x - item.x);
+    if (dist < bestDist) {
+      bestDist = dist;
+      nearest = item;
+    }
+  }
+  activeInteractable = nearest;
+  if (!activeInteractable && openMessage) {
+    openMessage = null;
+  }
+
+  // Update interaction ripple
+  if (ripple) {
+    ripple.radius += dt * 70;
+    ripple.alpha -= dt * 1.1;
+    if (ripple.alpha <= 0) {
+      ripple = null;
+    }
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -425,8 +719,10 @@ function render() {
   drawFloor();
   drawHangingVines();
   drawPlantsAndFlowers();
+  drawPlayer();
   drawMotes();
   drawVignette();
+  drawInteractionUI();
 }
 
 function gameLoop(timestamp) {
