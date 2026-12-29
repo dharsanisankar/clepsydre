@@ -123,6 +123,33 @@ const tutorial = {
 };
 
 let levelComplete = false;
+let gameOver = false;
+
+function resetGame() {
+  levelComplete = false;
+  gameOver = false;
+  currentChamber = 1;
+  currentSequence = 0;
+  applySequenceTargets();
+  player.x = W / 2;
+  player.dir = 1;
+  gate.unlocked = false;
+  gate.stage = "locked";
+  gate.sequenceTimer = 0;
+  gate.openProgress = 0;
+  gate.unlockFlash = 0;
+  for (const tg of timedGates) tg.timer = 0;
+  for (const s of sentries) {
+    s.alert = 0;
+    s.state = "calm";
+  }
+  soundWaves.length = 0;
+  contamination.level = 0.12;
+  clepsydras[0].level = 1.0;
+  clepsydras[1].level = 0.25;
+  clepsydras[2].level = 0.75;
+  openMessage = null;
+}
 
 // Multi-stage vessel alignment meter sequences
 const meterSequences = [
@@ -252,23 +279,8 @@ window.addEventListener("keydown", (e) => {
     if (masterGain) masterGain.gain.value = audioMuted ? 0 : 0.16;
     return;
   }
-  if (key === "r" && levelComplete) {
-    levelComplete = false;
-    currentSequence = 0;
-    applySequenceTargets();
-    gate.unlocked = false;
-    gate.stage = "locked";
-    gate.sequenceTimer = 0;
-    gate.openProgress = 0;
-    contamination.level = 0.12;
-    for (const s of sentries) {
-      s.alert = 0;
-      s.state = "calm";
-    }
-    clepsydras[0].level = 1.0;
-    clepsydras[1].level = 0.25;
-    clepsydras[2].level = 0.75;
-    openMessage = null;
+  if (key === "r" && (levelComplete || gameOver)) {
+    resetGame();
     return;
   }
   if (key === "a" || e.key === "ArrowLeft") {
