@@ -88,6 +88,12 @@ const gate = {
   unlockFlash: 0,
 };
 
+// Tutorial conservatory step progress
+const tutorial = {
+  moved: false,
+  interacted: false,
+};
+
 window.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (key === "a" || e.key === "ArrowLeft") {
@@ -103,6 +109,7 @@ window.addEventListener("keydown", (e) => {
         activeInteractable.clepsydra.level = 1;
         activeInteractable.clepsydra.drops = [];
       }
+      tutorial.interacted = true;
       openMessage = `${activeInteractable.label} inverted and refilled. ${activeInteractable.message}`;
       player.interactPulse = 0.6;
       ripple = { x: activeInteractable.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
@@ -163,6 +170,7 @@ canvas.addEventListener("click", (e) => {
   if (clicked) {
     clicked.level = 1;
     clicked.drops = [];
+    tutorial.interacted = true;
     openMessage = `${clicked.name} inverted and refilled. ${clicked.note}`;
     player.interactPulse = 0.6;
     ripple = { x: clicked.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
@@ -1203,6 +1211,36 @@ function drawInteractionUI() {
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText("A / D or ← / →  Move    •    Click or E / Space  Interact", 36, 18);
+
+  // Tutorial conservatory checklist card
+  const tx = 36;
+  const ty = 42;
+  const tw = 248;
+  const th = 76;
+  ctx.fillStyle = "rgba(10, 16, 22, 0.78)";
+  ctx.strokeStyle = "rgba(190, 175, 130, 0.3)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(tx, ty, tw, th, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#e8e3d3";
+  ctx.font = "bold 10px system-ui, -apple-system, sans-serif";
+  ctx.fillText("TUTORIAL CONSERVATORY", tx + 12, ty + 9);
+
+  const steps = [
+    { done: tutorial.moved, text: "Move to a station (A/D or ←/→)" },
+    { done: tutorial.interacted, text: "Refill a clepsydra (Click or E)" },
+    { done: gate.unlocked, text: "Align all 3 stations to open gate" },
+  ];
+
+  ctx.font = "11px system-ui, -apple-system, sans-serif";
+  steps.forEach((s, i) => {
+    const sy = ty + 28 + i * 16;
+    ctx.fillStyle = s.done ? "#9de8c2" : "#b6c5cc";
+    ctx.fillText(`${s.done ? "✓" : "○"} ${s.text}`, tx + 12, sy);
+  });
 }
 
 function drawVignette() {
@@ -1224,6 +1262,7 @@ function update(dt) {
     player.dir = moveDir;
     player.moving = true;
     player.walkCycle += dt * 9;
+    tutorial.moved = true;
   } else {
     player.moving = false;
   }
