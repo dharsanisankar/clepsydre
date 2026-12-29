@@ -85,6 +85,7 @@ function adjustClepsydra(c) {
       tg.timer = tg.maxTime;
     }
   }
+  playHorrorCue(290, 0.32, "sine");
 }
 
 // Interactive objects in the conservatory
@@ -146,6 +147,55 @@ const chambers = [
 ];
 let currentChamber = 1; // Start in Central Clepsydra Atrium
 
+// Environment horror audio (Web Audio API, starts on first user gesture)
+let audioCtx = null;
+let masterGain = null;
+let audioMuted = false;
+
+function initHorrorAudio() {
+  if (audioCtx) return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  audioCtx = new AudioContextClass();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = audioMuted ? 0 : 0.16;
+  masterGain.connect(audioCtx.destination);
+
+  // Low eerie conservatory ambient drone
+  for (const freq of [52, 77.8, 103.5]) {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = freq === 52 ? "sine" : "triangle";
+    osc.frequency.value = freq;
+    g.gain.value = freq === 52 ? 0.35 : 0.08;
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start();
+  }
+}
+
+function playHorrorCue(freq = 220, duration = 0.28, type = "sine") {
+  if (!audioCtx || audioMuted) return;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.45), audioCtx.currentTime + duration);
+  g.gain.setValueAtTime(0.22, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+// Rolling low fog banks
+const fogBanks = [
+  { x: 0, y: FLOOR_Y - 12, w: 420, h: 74, speed: 14, alpha: 0.16 },
+  { x: 380, y: FLOOR_Y + 6, w: 460, h: 82, speed: -11, alpha: 0.19 },
+  { x: 640, y: FLOOR_Y - 22, w: 360, h: 66, speed: 9, alpha: 0.13 },
+];
+
 // Multiple moving sound-sensitive sentries patrolling the central walkway
 const sentries = [
   {
@@ -195,7 +245,13 @@ function emitNoise(x, y, intensity, maxRadius = 150) {
 }
 
 window.addEventListener("keydown", (e) => {
+  initHorrorAudio();
   const key = e.key.toLowerCase();
+  if (key === "m") {
+    audioMuted = !audioMuted;
+    if (masterGain) masterGain.gain.value = audioMuted ? 0 : 0.16;
+    return;
+  }
   if (key === "r" && levelComplete) {
     levelComplete = false;
     currentSequence = 0;
@@ -290,6 +346,7 @@ canvas.addEventListener("mouseleave", () => {
 });
 
 canvas.addEventListener("click", (e) => {
+  initHorrorAudio();
   const pt = getCanvasPoint(e);
   const clicked = getClepsydraAt(pt.x, pt.y);
   if (clicked) {
