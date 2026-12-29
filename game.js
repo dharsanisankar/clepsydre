@@ -77,6 +77,7 @@ function adjustClepsydra(c) {
   const idx = steps.findIndex((s) => Math.abs(c.level - s) < 0.08);
   c.level = steps[(idx + 1) % steps.length];
   c.drops.push({ y: FLOOR_Y - 108, speed: 65 });
+  emitNoise(c.x, FLOOR_Y - 90, 0.65, 190);
 }
 
 // Interactive objects in the conservatory
@@ -106,6 +107,33 @@ const tutorial = {
   moved: false,
   interacted: false,
 };
+
+// Stationary sound-sensitive sentry & basic noise detection
+const sentry = {
+  x: 695,
+  y: FLOOR_Y + 4,
+  hearingRadius: 270,
+  alert: 0, // 0..1 (0 = calm, >0.35 = listening, >0.75 = alert)
+  state: "calm", // "calm" | "listening" | "alert"
+};
+const soundWaves = []; // { x, y, radius, maxRadius, alpha, color }
+
+function emitNoise(x, y, intensity, maxRadius = 150) {
+  soundWaves.push({
+    x,
+    y,
+    radius: 6,
+    maxRadius,
+    alpha: Math.min(0.8, 0.3 + intensity * 0.4),
+    color: intensity > 0.5 ? "rgba(255, 195, 120, " : "rgba(155, 215, 225, ",
+  });
+
+  const dist = Math.hypot(x - sentry.x, y - (sentry.y - 60));
+  if (dist < sentry.hearingRadius) {
+    const falloff = 1 - dist / sentry.hearingRadius;
+    sentry.alert = Math.min(1, sentry.alert + intensity * falloff);
+  }
+}
 
 window.addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
@@ -1051,6 +1079,107 @@ function drawBotanicalGate() {
   }
 }
 
+function drawSentry() {
+  const x = sentry.x;
+  const y = sentry.y;
+  const eyeY = y - 102;
+
+  // Color based on sentry alert state
+  const stateColor =
+    sentry.state === "alert"
+      ? "#ff7a6b"
+      : sentry.state === "listening"
+      ? "#ffd178"
+      : "#7fd8cf";
+  const glowColor =
+    sentry.state === "alert"
+      ? "rgba(255, 122, 107, 0.35)"
+      : sentry.state === "listening"
+      ? "rgba(255, 209, 120, 0.28)"
+      : "rgba(127, 216, 207, 0.16)";
+
+  // Subtle acoustic hearing radius ring on floor when listening/alert
+  if (sentry.alert > 0.08) {
+    ctx.save();
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(x, eyeY, sentry.hearingRadius * 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Stone pedestal base
+  ctx.fillStyle = "#161f22";
+  ctx.fillRect(x - 20, y - 22, 40, 22);
+  ctx.fillStyle = "#243034";
+  ctx.fillRect(x - 24, y - 26, 48, 5);
+
+  // Brass-and-iron body column
+  ctx.fillStyle = "#1d272b";
+  ctx.fillRect(x - 10, y - 88, 20, 62);
+  ctx.strokeStyle = "#9c8049";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x - 10, y - 88, 20, 62);
+
+  // Acoustic bell head / ear dishes
+  ctx.fillStyle = "#2a3538";
+  ctx.beginPath();
+  ctx.arc(x, eyeY, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#b89552";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Glowing acoustic eye/lens
+  const eyeGlow = ctx.createRadialGradient(x, eyeY, 2, x, eyeY, 34);
+  eyeGlow.addColorStop(0, glowColor);
+  eyeGlow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = eyeGlow;
+  ctx.beginPath();
+  ctx.arc(x, eyeY, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = stateColor;
+  ctx.beginPath();
+  ctx.arc(x, eyeY, 6 + (sentry.state === "alert" ? Math.sin(time * 12) * 1.5 : 0), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Status badge above sentry
+  ctx.font = "bold 10px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = stateColor;
+  const label =
+    sentry.state === "alert"
+      ? "SENTRY • ALERT!"
+      : sentry.state === "listening"
+      ? "SENTRY • LISTENING"
+      : "SENTRY • CALM";
+  ctx.fillText(label, x, eyeY - 22);
+
+  // Compact noise meter bar on sentry base
+  const bw = 34;
+  ctx.fillStyle = "#0b1114";
+  ctx.fillRect(x - bw / 2, y - 14, bw, 5);
+  ctx.fillStyle = stateColor;
+  ctx.fillRect(x - bw / 2, y - 14, bw * sentry.alert, 5);
+  ctx.strokeStyle = "rgba(200, 180, 130, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - bw / 2, y - 14, bw, 5);
+}
+
+function drawSoundWaves() {
+  for (const sw of soundWaves) {
+    ctx.strokeStyle = `${sw.color}${sw.alpha})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
 function drawClepsydras() {
   drawMatchingLinks();
   for (const c of clepsydras) {
@@ -1378,6 +1507,21 @@ function update(dt) {
     gate.unlockFlash = Math.max(0, gate.unlockFlash - dt * 1.4);
   }
 
+  // Update sound-sensitive sentry alert decay & state
+  sentry.alert = Math.max(0, sentry.alert - dt * 0.14);
+  sentry.state =
+    sentry.alert > 0.72 ? "alert" : sentry.alert > 0.3 ? "listening" : "calm";
+
+  // Update expanding visual sound wave rings
+  for (let i = soundWaves.length - 1; i >= 0; i--) {
+    const sw = soundWaves[i];
+    sw.radius += dt * 180;
+    sw.alpha -= dt * 0.9;
+    if (sw.radius >= sw.maxRadius || sw.alpha <= 0) {
+      soundWaves.splice(i, 1);
+    }
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -1395,7 +1539,9 @@ function render() {
   drawPlantsAndFlowers();
   drawBotanicalGate();
   drawClepsydras();
+  drawSentry();
   drawPlayer();
+  drawSoundWaves();
   drawMotes();
   drawVignette();
   drawInteractionUI();
