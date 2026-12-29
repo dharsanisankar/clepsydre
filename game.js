@@ -119,6 +119,58 @@ window.addEventListener("keyup", (e) => {
   }
 });
 
+// Mouse interaction state for clicking clepsydra devices
+const mouse = { x: 0, y: 0 };
+let hoveredClepsydra = null;
+
+function getCanvasPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * W,
+    y: ((e.clientY - rect.top) / rect.height) * H,
+  };
+}
+
+function getClepsydraAt(mx, my) {
+  for (const c of clepsydras) {
+    const left = c.x - 32;
+    const right = c.x + 32;
+    const top = FLOOR_Y - 178;
+    const bottom = FLOOR_Y + 6;
+    if (mx >= left && mx <= right && my >= top && my <= bottom) {
+      return c;
+    }
+  }
+  return null;
+}
+
+canvas.addEventListener("mousemove", (e) => {
+  const pt = getCanvasPoint(e);
+  mouse.x = pt.x;
+  mouse.y = pt.y;
+  hoveredClepsydra = getClepsydraAt(pt.x, pt.y);
+  canvas.style.cursor = hoveredClepsydra ? "pointer" : "default";
+});
+
+canvas.addEventListener("mouseleave", () => {
+  hoveredClepsydra = null;
+  canvas.style.cursor = "default";
+});
+
+canvas.addEventListener("click", (e) => {
+  const pt = getCanvasPoint(e);
+  const clicked = getClepsydraAt(pt.x, pt.y);
+  if (clicked) {
+    clicked.level = 1;
+    clicked.drops = [];
+    openMessage = `${clicked.name} inverted and refilled. ${clicked.note}`;
+    player.interactPulse = 0.6;
+    ripple = { x: clicked.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
+  } else if (openMessage) {
+    openMessage = null;
+  }
+});
+
 // Ambient floating dust motes / fireflies
 const motes = Array.from({ length: 42 }, (_, i) => ({
   x: Math.random() * W,
@@ -688,6 +740,17 @@ function drawClepsydra(c) {
     ctx.fill();
   }
 
+  // Hover highlight when mouse is over this clepsydra
+  if (hoveredClepsydra === c) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 240, 185, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - 32, standTop - 10, 64, standBot - standTop + 18, 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Diegetic vessel level indicator bar & % readout on pedestal
   const barW = 38;
   const barH = 5;
@@ -1139,7 +1202,7 @@ function drawInteractionUI() {
   ctx.font = "12px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("A / D or ← / →  Move    •    E / Space  Interact", 36, 18);
+  ctx.fillText("A / D or ← / →  Move    •    Click or E / Space  Interact", 36, 18);
 }
 
 function drawVignette() {
