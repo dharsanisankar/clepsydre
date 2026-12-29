@@ -133,14 +133,33 @@ const chambers = [
 ];
 let currentChamber = 1; // Start in Central Clepsydra Atrium
 
-// Stationary sound-sensitive sentry & basic noise detection
-const sentry = {
-  x: 695,
-  y: FLOOR_Y + 4,
-  hearingRadius: 270,
-  alert: 0, // 0..1 (0 = calm, >0.35 = listening, >0.75 = alert)
-  state: "calm", // "calm" | "listening" | "alert"
-};
+// Multiple moving sound-sensitive sentries patrolling the central walkway
+const sentries = [
+  {
+    name: "WEST SENTRY",
+    x: 185,
+    y: FLOOR_Y + 4,
+    minX: 110,
+    maxX: 385,
+    speed: 48,
+    dir: 1,
+    hearingRadius: 230,
+    alert: 0,
+    state: "calm",
+  },
+  {
+    name: "EAST SENTRY",
+    x: 655,
+    y: FLOOR_Y + 4,
+    minX: 415,
+    maxX: 700,
+    speed: 58,
+    dir: -1,
+    hearingRadius: 230,
+    alert: 0,
+    state: "calm",
+  },
+];
 const soundWaves = []; // { x, y, radius, maxRadius, alpha, color }
 
 function emitNoise(x, y, intensity, maxRadius = 150) {
@@ -153,10 +172,12 @@ function emitNoise(x, y, intensity, maxRadius = 150) {
     color: intensity > 0.5 ? "rgba(255, 195, 120, " : "rgba(155, 215, 225, ",
   });
 
-  const dist = Math.hypot(x - sentry.x, y - (sentry.y - 60));
-  if (dist < sentry.hearingRadius) {
-    const falloff = 1 - dist / sentry.hearingRadius;
-    sentry.alert = Math.min(1, sentry.alert + intensity * falloff);
+  for (const s of sentries) {
+    const dist = Math.hypot(x - s.x, y - (s.y - 60));
+    if (dist < s.hearingRadius) {
+      const falloff = 1 - dist / s.hearingRadius;
+      s.alert = Math.min(1, s.alert + intensity * falloff);
+    }
   }
 }
 
@@ -171,7 +192,10 @@ window.addEventListener("keydown", (e) => {
     gate.sequenceTimer = 0;
     gate.openProgress = 0;
     contamination.level = 0.12;
-    sentry.alert = 0;
+    for (const s of sentries) {
+      s.alert = 0;
+      s.state = "calm";
+    }
     clepsydras[0].level = 1.0;
     clepsydras[1].level = 0.25;
     clepsydras[2].level = 0.75;
@@ -1152,94 +1176,115 @@ function drawBotanicalGate() {
 }
 
 function drawSentry() {
-  const x = sentry.x;
-  const y = sentry.y;
-  const eyeY = y - 102;
-
-  // Color based on sentry alert state
-  const stateColor =
-    sentry.state === "alert"
-      ? "#ff7a6b"
-      : sentry.state === "listening"
-      ? "#ffd178"
-      : "#7fd8cf";
-  const glowColor =
-    sentry.state === "alert"
-      ? "rgba(255, 122, 107, 0.35)"
-      : sentry.state === "listening"
-      ? "rgba(255, 209, 120, 0.28)"
-      : "rgba(127, 216, 207, 0.16)";
-
-  // Subtle acoustic hearing radius ring on floor when listening/alert
-  if (sentry.alert > 0.08) {
+  // Draw central walkway patrol route rails for each sentry
+  for (const s of sentries) {
     ctx.save();
-    ctx.strokeStyle = glowColor;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = "rgba(184, 149, 82, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(x, eyeY, sentry.hearingRadius * 0.55, 0, Math.PI * 2);
+    ctx.moveTo(s.minX, s.y - 2);
+    ctx.lineTo(s.maxX, s.y - 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Patrol endpoint markers
+    ctx.fillStyle = "rgba(184, 149, 82, 0.55)";
+    ctx.beginPath();
+    ctx.arc(s.minX, s.y - 2, 3, 0, Math.PI * 2);
+    ctx.arc(s.maxX, s.y - 2, 3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
-  // Stone pedestal base
-  ctx.fillStyle = "#161f22";
-  ctx.fillRect(x - 20, y - 22, 40, 22);
-  ctx.fillStyle = "#243034";
-  ctx.fillRect(x - 24, y - 26, 48, 5);
+  for (const s of sentries) {
+    const x = s.x;
+    const y = s.y;
+    const eyeY = y - 102;
 
-  // Brass-and-iron body column
-  ctx.fillStyle = "#1d272b";
-  ctx.fillRect(x - 10, y - 88, 20, 62);
-  ctx.strokeStyle = "#9c8049";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x - 10, y - 88, 20, 62);
+    const stateColor =
+      s.state === "alert"
+        ? "#ff7a6b"
+        : s.state === "listening"
+        ? "#ffd178"
+        : "#7fd8cf";
+    const glowColor =
+      s.state === "alert"
+        ? "rgba(255, 122, 107, 0.35)"
+        : s.state === "listening"
+        ? "rgba(255, 209, 120, 0.28)"
+        : "rgba(127, 216, 207, 0.16)";
 
-  // Acoustic bell head / ear dishes
-  ctx.fillStyle = "#2a3538";
-  ctx.beginPath();
-  ctx.arc(x, eyeY, 16, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#b89552";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+    if (s.alert > 0.08) {
+      ctx.save();
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(x, eyeY, s.hearingRadius * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-  // Glowing acoustic eye/lens
-  const eyeGlow = ctx.createRadialGradient(x, eyeY, 2, x, eyeY, 34);
-  eyeGlow.addColorStop(0, glowColor);
-  eyeGlow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = eyeGlow;
-  ctx.beginPath();
-  ctx.arc(x, eyeY, 34, 0, Math.PI * 2);
-  ctx.fill();
+    // Moving brass track carriage base
+    ctx.fillStyle = "#161f22";
+    ctx.fillRect(x - 20, y - 22, 40, 22);
+    ctx.fillStyle = "#243034";
+    ctx.fillRect(x - 24, y - 26, 48, 5);
 
-  ctx.fillStyle = stateColor;
-  ctx.beginPath();
-  ctx.arc(x, eyeY, 6 + (sentry.state === "alert" ? Math.sin(time * 12) * 1.5 : 0), 0, Math.PI * 2);
-  ctx.fill();
+    // Brass-and-iron body column
+    ctx.fillStyle = "#1d272b";
+    ctx.fillRect(x - 10, y - 88, 20, 62);
+    ctx.strokeStyle = "#9c8049";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - 10, y - 88, 20, 62);
 
-  // Status badge above sentry
-  ctx.font = "bold 10px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "bottom";
-  ctx.fillStyle = stateColor;
-  const label =
-    sentry.state === "alert"
-      ? "SENTRY • ALERT!"
-      : sentry.state === "listening"
-      ? "SENTRY • LISTENING"
-      : "SENTRY • CALM";
-  ctx.fillText(label, x, eyeY - 22);
+    // Acoustic bell head
+    ctx.fillStyle = "#2a3538";
+    ctx.beginPath();
+    ctx.arc(x, eyeY, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b89552";
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-  // Compact noise meter bar on sentry base
-  const bw = 34;
-  ctx.fillStyle = "#0b1114";
-  ctx.fillRect(x - bw / 2, y - 14, bw, 5);
-  ctx.fillStyle = stateColor;
-  ctx.fillRect(x - bw / 2, y - 14, bw * sentry.alert, 5);
-  ctx.strokeStyle = "rgba(200, 180, 130, 0.45)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x - bw / 2, y - 14, bw, 5);
+    // Glowing acoustic eye/lens
+    const eyeGlow = ctx.createRadialGradient(x, eyeY, 2, x, eyeY, 34);
+    eyeGlow.addColorStop(0, glowColor);
+    eyeGlow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = eyeGlow;
+    ctx.beginPath();
+    ctx.arc(x, eyeY, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = stateColor;
+    ctx.beginPath();
+    ctx.arc(x + s.dir * 3, eyeY, 6 + (s.state === "alert" ? Math.sin(time * 12) * 1.5 : 0), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Status badge above sentry
+    ctx.font = "bold 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = stateColor;
+    const label =
+      s.state === "alert"
+        ? `${s.name} • ALERT!`
+        : s.state === "listening"
+        ? `${s.name} • LISTENING`
+        : s.name;
+    ctx.fillText(label, x, eyeY - 22);
+
+    // Compact noise meter bar on sentry base
+    const bw = 34;
+    ctx.fillStyle = "#0b1114";
+    ctx.fillRect(x - bw / 2, y - 14, bw, 5);
+    ctx.fillStyle = stateColor;
+    ctx.fillRect(x - bw / 2, y - 14, bw * s.alert, 5);
+    ctx.strokeStyle = "rgba(200, 180, 130, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - bw / 2, y - 14, bw, 5);
+  }
 }
 
 function drawSoundWaves() {
@@ -1844,10 +1889,20 @@ function update(dt) {
     gate.unlockFlash = Math.max(0, gate.unlockFlash - dt * 1.4);
   }
 
-  // Update sound-sensitive sentry alert decay & state
-  sentry.alert = Math.max(0, sentry.alert - dt * 0.14);
-  sentry.state =
-    sentry.alert > 0.72 ? "alert" : sentry.alert > 0.3 ? "listening" : "calm";
+  // Patrol each moving sentry along its central walkway route
+  for (const s of sentries) {
+    const speedMult = s.state === "alert" ? 0.35 : s.state === "listening" ? 0.65 : 1.0;
+    s.x += s.dir * s.speed * speedMult * dt;
+    if (s.x <= s.minX) {
+      s.x = s.minX;
+      s.dir = 1;
+    } else if (s.x >= s.maxX) {
+      s.x = s.maxX;
+      s.dir = -1;
+    }
+    s.alert = Math.max(0, s.alert - dt * 0.14);
+    s.state = s.alert > 0.72 ? "alert" : s.alert > 0.3 ? "listening" : "calm";
+  }
 
   // Update expanding visual sound wave rings
   for (let i = soundWaves.length - 1; i >= 0; i--) {
