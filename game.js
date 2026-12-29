@@ -110,6 +110,14 @@ const tutorial = {
 
 let levelComplete = false;
 
+// Multiple connected glass chambers in the larger botanical conservatory
+const chambers = [
+  { id: "west", name: "West Orchid Wing", skyTop: "#070914", skyMid: "#13172b", skyBot: "#1b2433", accent: "#c79de8" },
+  { id: "center", name: "Central Clepsydra Atrium", skyTop: "#050a12", skyMid: "#0b1926", skyBot: "#12262e", accent: "#7fd8cf" },
+  { id: "east", name: "East Amber Sanctuary", skyTop: "#0a0c0e", skyMid: "#151e1e", skyBot: "#1f2a24", accent: "#e6b86a" },
+];
+let currentChamber = 1; // Start in Central Clepsydra Atrium
+
 // Stationary sound-sensitive sentry & basic noise detection
 const sentry = {
   x: 695,
@@ -297,10 +305,11 @@ const flowers = [
 ];
 
 function drawNightSkyAndMoon() {
+  const ch = chambers[currentChamber];
   const skyGrad = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
-  skyGrad.addColorStop(0, "#050a12");
-  skyGrad.addColorStop(0.5, "#0b1926");
-  skyGrad.addColorStop(1, "#12262e");
+  skyGrad.addColorStop(0, ch.skyTop);
+  skyGrad.addColorStop(0.5, ch.skyMid);
+  skyGrad.addColorStop(1, ch.skyBot);
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, W, FLOOR_Y);
 
@@ -1553,6 +1562,92 @@ function drawContaminationHUD() {
   }
 }
 
+function drawChamberPassages() {
+  // Left doorway if there is a connected chamber to the west
+  if (currentChamber > 0) {
+    ctx.fillStyle = "rgba(15, 25, 30, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(24, FLOOR_Y - 165, 22, 165, [0, 12, 0, 0]);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(180, 210, 200, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(215, 232, 228, 0.72)";
+    ctx.font = "11px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`← ${chambers[currentChamber - 1].name}`, 34, FLOOR_Y - 174);
+  }
+
+  // Right doorway if there is a connected chamber to the east
+  if (currentChamber < chambers.length - 1) {
+    ctx.fillStyle = "rgba(15, 25, 30, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(W - 46, FLOOR_Y - 165, 22, 165, [12, 0, 0, 0]);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(180, 210, 200, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(215, 232, 228, 0.72)";
+    ctx.font = "11px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`${chambers[currentChamber + 1].name} →`, W - 34, FLOOR_Y - 174);
+  }
+}
+
+function drawChamberMap() {
+  const mx = 36;
+  const my = H - 56;
+  const cw = 64;
+  const ch = 22;
+  const gap = 8;
+
+  ctx.fillStyle = "rgba(10, 16, 22, 0.78)";
+  ctx.strokeStyle = "rgba(190, 175, 130, 0.3)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(mx - 8, my - 18, cw * 3 + gap * 2 + 16, 48, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#c9d4d8";
+  ctx.font = "bold 9px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(`CHAMBER: ${chambers[currentChamber].name.toUpperCase()}`, mx, my - 12);
+
+  chambers.forEach((c, i) => {
+    const rx = mx + i * (cw + gap);
+    const active = i === currentChamber;
+    ctx.fillStyle = active ? "rgba(127, 216, 207, 0.25)" : "rgba(25, 35, 42, 0.65)";
+    ctx.strokeStyle = active ? c.accent : "rgba(160, 180, 185, 0.3)";
+    ctx.lineWidth = active ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.roundRect(rx, my + 2, cw, ch, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = active ? "#f0f4f2" : "#8ea0a6";
+    ctx.font = "9px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(c.id.toUpperCase(), rx + cw / 2, my + 13);
+
+    // Connecting corridor line
+    if (i < chambers.length - 1) {
+      ctx.strokeStyle = "rgba(190, 210, 205, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rx + cw, my + 13);
+      ctx.lineTo(rx + cw + gap, my + 13);
+      ctx.stroke();
+    }
+  });
+}
+
 function drawVignette() {
   const vig = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 520);
   vig.addColorStop(0, "rgba(0, 0, 0, 0)");
@@ -1568,7 +1663,18 @@ function update(dt) {
   const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   if (moveDir !== 0) {
     player.x += moveDir * player.speed * dt;
-    player.x = Math.max(54, Math.min(W - 54, player.x));
+    // Transition seamlessly between connected glass chambers
+    if (player.x < 42 && currentChamber > 0) {
+      currentChamber -= 1;
+      player.x = W - 64;
+      openMessage = null;
+    } else if (player.x > W - 42 && currentChamber < chambers.length - 1) {
+      currentChamber += 1;
+      player.x = 64;
+      openMessage = null;
+    } else {
+      player.x = Math.max(54, Math.min(W - 54, player.x));
+    }
     player.dir = moveDir;
     player.moving = true;
     player.walkCycle += dt * 9;
@@ -1707,9 +1813,12 @@ function render() {
   drawFloor();
   drawHangingVines();
   drawPlantsAndFlowers();
-  drawBotanicalGate();
-  drawClepsydras();
-  drawSentry();
+  drawChamberPassages();
+  if (currentChamber === 1) {
+    drawBotanicalGate();
+    drawClepsydras();
+    drawSentry();
+  }
   drawPlayer();
   drawSoundWaves();
   drawMotes();
@@ -1718,6 +1827,7 @@ function render() {
   drawInteractionUI();
   drawMeasurementHUD();
   drawContaminationHUD();
+  drawChamberMap();
 }
 
 function gameLoop(timestamp) {
