@@ -222,6 +222,21 @@ canvas.addEventListener("click", (e) => {
   }
 });
 
+// Slow spore-drift contamination state
+const contamination = {
+  level: 0.12, // 0..1
+  rate: 0.014,
+};
+
+const spores = Array.from({ length: 34 }, () => ({
+  x: Math.random() * W,
+  y: 80 + Math.random() * (FLOOR_Y - 60),
+  r: 1.8 + Math.random() * 2.8,
+  speedX: 8 + Math.random() * 14,
+  speedY: -2 + Math.random() * 6,
+  phase: Math.random() * Math.PI * 2,
+}));
+
 // Ambient floating dust motes / fireflies
 const motes = Array.from({ length: 42 }, (_, i) => ({
   x: Math.random() * W,
@@ -1400,6 +1415,104 @@ function drawInteractionUI() {
   });
 }
 
+function drawSporeDrift() {
+  const level = contamination.level;
+  if (level <= 0.02) return;
+
+  // Subtle green atmospheric haze proportional to contamination
+  const hazeGrad = ctx.createLinearGradient(0, FLOOR_Y - 140, 0, H);
+  hazeGrad.addColorStop(0, "rgba(130, 175, 95, 0)");
+  hazeGrad.addColorStop(1, `rgba(120, 168, 82, ${0.22 * level})`);
+  ctx.fillStyle = hazeGrad;
+  ctx.fillRect(0, FLOOR_Y - 140, W, H - (FLOOR_Y - 140));
+
+  // Slow drifting glowing spore particles
+  const activeCount = Math.floor(spores.length * (0.25 + level * 0.75));
+  for (let i = 0; i < activeCount; i++) {
+    const s = spores[i];
+    const pulse = 0.55 + 0.45 * Math.sin(time * 2 + s.phase);
+    const alpha = (0.18 + level * 0.55) * pulse;
+
+    const glow = ctx.createRadialGradient(s.x, s.y, 0.5, s.x, s.y, s.r * 3.8);
+    glow.addColorStop(0, `rgba(182, 224, 118, ${alpha})`);
+    glow.addColorStop(1, "rgba(140, 190, 80, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * 3.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(218, 244, 165, ${alpha * 1.1})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * 0.65, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawContaminationHUD() {
+  const level = contamination.level;
+  const pct = Math.round(level * 100);
+  const status =
+    level >= 0.65 ? "HIGH" : level >= 0.3 ? "RISING" : "LOW";
+  const barColor =
+    level >= 0.65 ? "#ff7a6b" : level >= 0.3 ? "#d8e06c" : "#8fd19e";
+
+  // Compact bottom-right contamination meter
+  const pw = 196;
+  const ph = 42;
+  const px = W - pw - 32;
+  const py = H - ph - 16;
+
+  ctx.fillStyle = "rgba(10, 16, 22, 0.82)";
+  ctx.strokeStyle = level >= 0.65 ? "rgba(255, 122, 107, 0.65)" : "rgba(160, 190, 125, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = "bold 10px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#dce6da";
+  ctx.fillText("SPORE CONTAMINATION", px + 10, py + 7);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = barColor;
+  ctx.fillText(`${status} ${pct}%`, px + pw - 10, py + 7);
+
+  // Progress bar
+  const bx = px + 10;
+  const by = py + 24;
+  const bw = pw - 20;
+  ctx.fillStyle = "#0b1114";
+  ctx.fillRect(bx, by, bw, 6);
+  ctx.fillStyle = barColor;
+  ctx.fillRect(bx, by, bw * level, 6);
+
+  // Pulsing warning banner at top-center when contamination is high
+  if (level >= 0.65 && !gate.unlocked) {
+    const pulse = 0.72 + 0.28 * Math.sin(time * 5);
+    const text = "⚠ HIGH SPORE CONTAMINATION — ALIGN VESSELS TO OPEN GATE";
+    ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+    const tw = ctx.measureText(text).width + 24;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = "rgba(38, 18, 16, 0.88)";
+    ctx.strokeStyle = "rgba(255, 122, 107, 0.75)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - tw / 2, 14, tw, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffd6cf";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, W / 2, 26);
+    ctx.restore();
+  }
+}
+
 function drawVignette() {
   const vig = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 520);
   vig.addColorStop(0, "rgba(0, 0, 0, 0)");
@@ -1522,6 +1635,23 @@ function update(dt) {
     }
   }
 
+  // Slow spore-drift contamination (clears once gate opens)
+  if (gate.unlocked) {
+    contamination.level = Math.max(0, contamination.level - dt * 0.08);
+  } else {
+    contamination.level = Math.min(1, contamination.level + contamination.rate * dt);
+  }
+  for (const s of spores) {
+    s.x += s.speedX * dt;
+    s.y += (s.speedY + Math.sin(time * 0.9 + s.phase) * 6) * dt;
+    if (s.x > W + 16) {
+      s.x = -16;
+      s.y = 80 + Math.random() * (FLOOR_Y - 60);
+    }
+    if (s.y < 60) s.y = FLOOR_Y - 20;
+    if (s.y > FLOOR_Y + 30) s.y = 80;
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -1543,9 +1673,11 @@ function render() {
   drawPlayer();
   drawSoundWaves();
   drawMotes();
+  drawSporeDrift();
   drawVignette();
   drawInteractionUI();
   drawMeasurementHUD();
+  drawContaminationHUD();
 }
 
 function gameLoop(timestamp) {
