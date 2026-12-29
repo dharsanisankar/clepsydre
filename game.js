@@ -78,6 +78,13 @@ function adjustClepsydra(c) {
   c.level = steps[(idx + 1) % steps.length];
   c.drops.push({ y: FLOOR_Y - 108, speed: 65 });
   emitNoise(c.x, FLOOR_Y - 90, 0.65, 190);
+
+  // Trigger linked timed botanical gate countdown
+  for (const tg of timedGates) {
+    if (tg.triggerId === c.id) {
+      tg.timer = tg.maxTime;
+    }
+  }
 }
 
 // Interactive objects in the conservatory
@@ -101,6 +108,12 @@ const gate = {
   openProgress: 0, // 0 = closed, 1 = fully open
   unlockFlash: 0,
 };
+
+// Multiple timed botanical gates requiring coordinated clepsydra activation
+const timedGates = [
+  { id: "west-timed", label: "WEST SEAL GATE", x: 128, triggerId: "clepsydra-lavender", timer: 0, maxTime: 12 },
+  { id: "east-timed", label: "EAST SEAL GATE", x: 672, triggerId: "clepsydra-amber", timer: 0, maxTime: 12 },
+];
 
 // Tutorial conservatory step progress
 const tutorial = {
@@ -1173,6 +1186,52 @@ function drawBotanicalGate() {
     ctx.fillStyle = `rgba(255, 240, 185, ${gate.unlockFlash * 0.4})`;
     ctx.fillRect(0, 0, W, H);
   }
+
+  // Draw flanking timed botanical gates
+  for (const tg of timedGates) {
+    const isOpen = tg.timer > 0;
+    const progress = isOpen ? Math.min(1, tg.timer / tg.maxTime) : 0;
+    const gw = 58;
+    const gh = 132;
+    const gx = tg.x - gw / 2;
+    const gTop = FLOOR_Y - gh;
+
+    ctx.strokeStyle = isOpen ? "#9de8c2" : "#2d3c3b";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(gx, gTop, gw, gh);
+
+    if (!isOpen) {
+      ctx.fillStyle = "rgba(10, 18, 20, 0.75)";
+      ctx.fillRect(gx + 2, gTop + 2, gw - 4, gh - 4);
+      ctx.strokeStyle = "#3f6354";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx + gw * 0.33, gTop + 6);
+      ctx.lineTo(gx + gw * 0.33, FLOOR_Y - 4);
+      ctx.moveTo(gx + gw * 0.67, gTop + 6);
+      ctx.lineTo(gx + gw * 0.67, FLOOR_Y - 4);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "rgba(157, 232, 194, 0.14)";
+      ctx.fillRect(gx + 2, gTop + 2, gw - 4, gh - 4);
+    }
+
+    // Countdown bar above timed gate
+    ctx.fillStyle = "#0b1114";
+    ctx.fillRect(gx, gTop - 10, gw, 5);
+    ctx.fillStyle = isOpen ? "#9de8c2" : "#516164";
+    ctx.fillRect(gx, gTop - 10, gw * progress, 5);
+
+    ctx.font = "bold 9px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = isOpen ? "#9de8c2" : "#95a6aa";
+    ctx.fillText(
+      isOpen ? `${tg.label} • ${tg.timer.toFixed(1)}s` : tg.label,
+      tg.x,
+      gTop - 14
+    );
+  }
 }
 
 function drawSentry() {
@@ -1887,6 +1946,13 @@ function update(dt) {
   }
   if (gate.unlockFlash > 0) {
     gate.unlockFlash = Math.max(0, gate.unlockFlash - dt * 1.4);
+  }
+
+  // Countdown timed botanical gates
+  for (const tg of timedGates) {
+    if (tg.timer > 0) {
+      tg.timer = Math.max(0, tg.timer - dt);
+    }
   }
 
   // Patrol each moving sentry along its central walkway route
