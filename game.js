@@ -25,7 +25,7 @@ const keys = {
   right: false,
 };
 
-// Pressed-flora clepsydra devices with vessel levels (0..1)
+// Pressed-flora clepsydra devices with vessel alignment puzzle targets (0..1)
 const clepsydras = [
   {
     id: "clepsydra-lavender",
@@ -34,11 +34,12 @@ const clepsydras = [
     fluidColor: "#b892d4",
     fluidGlow: "rgba(184, 146, 212, 0.35)",
     floraColor: "#2d1f3d",
-    level: 0.78, // upper vessel fill (1 = full, 0 = empty)
-    drainRate: 0.018,
+    level: 1.0,
+    targetLevel: 0.5, // Puzzle target: 50%
+    drainRate: 0,
     dropTimer: 0,
     drops: [],
-    note: "Pressed lavender steeped in rainwater. Press E to invert and refill.",
+    note: "Click or press E to step level toward the 50% target.",
   },
   {
     id: "clepsydra-moonflower",
@@ -47,11 +48,12 @@ const clepsydras = [
     fluidColor: "#7fd8cf",
     fluidGlow: "rgba(127, 216, 207, 0.38)",
     floraColor: "#163834",
-    level: 0.54,
-    drainRate: 0.014,
+    level: 0.25,
+    targetLevel: 0.75, // Puzzle target: 75%
+    drainRate: 0,
     dropTimer: 0.4,
     drops: [],
-    note: "A moonflower vessel tuned to the midnight tide. Press E to invert and refill.",
+    note: "Click or press E to step level toward the 75% target.",
   },
   {
     id: "clepsydra-amber",
@@ -60,13 +62,22 @@ const clepsydras = [
     fluidColor: "#e6b86a",
     fluidGlow: "rgba(230, 184, 106, 0.36)",
     floraColor: "#422c10",
-    level: 0.32,
-    drainRate: 0.022,
+    level: 0.75,
+    targetLevel: 0.5, // Puzzle target: 50%
+    drainRate: 0,
     dropTimer: 0.8,
     drops: [],
-    note: "Golden petal infusion marking the quiet hours. Press E to invert and refill.",
+    note: "Click or press E to step level toward the 50% target.",
   },
 ];
+
+function adjustClepsydra(c) {
+  // Cycle cleanly through 100% -> 75% -> 50% -> 25% -> 100%
+  const steps = [1.0, 0.75, 0.5, 0.25];
+  const idx = steps.findIndex((s) => Math.abs(c.level - s) < 0.08);
+  c.level = steps[(idx + 1) % steps.length];
+  c.drops.push({ y: FLOOR_Y - 108, speed: 65 });
+}
 
 // Interactive objects in the conservatory
 const interactables = clepsydras.map((c) => ({
@@ -84,6 +95,8 @@ let ripple = null; // { x, y, radius, alpha }
 // Locked botanical gate opened by aligning all 3 clepsydra meters
 const gate = {
   unlocked: false,
+  sequenceTimer: 0, // 0..1s seal charge, 1..2s lock release, 2..3.5s doors open
+  stage: "locked", // "locked" | "charging" | "releasing" | "opening" | "open"
   openProgress: 0, // 0 = closed, 1 = fully open
   unlockFlash: 0,
 };
@@ -106,11 +119,12 @@ window.addEventListener("keydown", (e) => {
       openMessage = null;
     } else if (activeInteractable) {
       if (activeInteractable.clepsydra) {
-        activeInteractable.clepsydra.level = 1;
-        activeInteractable.clepsydra.drops = [];
+        adjustClepsydra(activeInteractable.clepsydra);
       }
       tutorial.interacted = true;
-      openMessage = `${activeInteractable.label} inverted and refilled. ${activeInteractable.message}`;
+      const pct = Math.round(activeInteractable.clepsydra.level * 100);
+      const tgt = Math.round(activeInteractable.clepsydra.targetLevel * 100);
+      openMessage = `${activeInteractable.label}: ${pct}% / target ${tgt}%. ${activeInteractable.message}`;
       player.interactPulse = 0.6;
       ripple = { x: activeInteractable.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
     }
@@ -168,10 +182,11 @@ canvas.addEventListener("click", (e) => {
   const pt = getCanvasPoint(e);
   const clicked = getClepsydraAt(pt.x, pt.y);
   if (clicked) {
-    clicked.level = 1;
-    clicked.drops = [];
+    adjustClepsydra(clicked);
     tutorial.interacted = true;
-    openMessage = `${clicked.name} inverted and refilled. ${clicked.note}`;
+    const pct = Math.round(clicked.level * 100);
+    const tgt = Math.round(clicked.targetLevel * 100);
+    openMessage = `${clicked.name}: ${pct}% / target ${tgt}%. ${clicked.note}`;
     player.interactPulse = 0.6;
     ripple = { x: clicked.x, y: FLOOR_Y + 18, radius: 10, alpha: 0.7 };
   } else if (openMessage) {
@@ -697,6 +712,19 @@ function drawClepsydra(c) {
     ctx.lineTo(x + vw / 2, ty);
     ctx.stroke();
   }
+
+  // Puzzle target level marker on upper vessel
+  const targetY = upperBot - vh * c.targetLevel;
+  const onTarget = Math.abs(c.level - c.targetLevel) < 0.05;
+  ctx.save();
+  ctx.strokeStyle = onTarget ? "#9de8c2" : "#ffe28a";
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(x - vw / 2 - 5, targetY);
+  ctx.lineTo(x + vw / 2 + 5, targetY);
+  ctx.stroke();
+  ctx.restore();
 
   // Draw Lower Vessel (filling)
   const lowerLevel = 1 - c.level;
@@ -1314,30 +1342,37 @@ function update(dt) {
     }
   }
 
-  // Detect matching vessel levels (within ±5% tolerance)
+  // Detect matching vessel levels (aligned to each vessel's puzzle target)
   for (const c of clepsydras) {
-    c.matched = false;
-  }
-  for (let i = 0; i < clepsydras.length; i++) {
-    for (let j = i + 1; j < clepsydras.length; j++) {
-      if (Math.abs(clepsydras[i].level - clepsydras[j].level) <= 0.05) {
-        clepsydras[i].matched = true;
-        clepsydras[j].matched = true;
-      }
-    }
+    c.matched = Math.abs(c.level - c.targetLevel) <= 0.05;
   }
 
-  // Unlock botanical gate when all 3 clepsydra meters align
-  const allAligned = clepsydras.every(
-    (c) => Math.abs(c.level - clepsydras[0].level) <= 0.05
-  );
+  // Fixed 3-stage gate opening sequence when all 3 vessels match their target
+  const allAligned = clepsydras.every((c) => c.matched);
   if (allAligned && !gate.unlocked) {
     gate.unlocked = true;
-    gate.unlockFlash = 1;
-    openMessage = "All three vessel meters aligned! The botanical gate has unlocked.";
+    gate.stage = "charging";
+    gate.sequenceTimer = 0;
+    openMessage = "Targets aligned! Initiating botanical gate opening sequence...";
   }
-  if (gate.unlocked && gate.openProgress < 1) {
-    gate.openProgress = Math.min(1, gate.openProgress + dt * 0.45);
+  if (gate.unlocked && gate.stage !== "open") {
+    gate.sequenceTimer += dt;
+    if (gate.sequenceTimer < 1.0) {
+      gate.stage = "charging";
+    } else if (gate.sequenceTimer < 2.0) {
+      if (gate.stage !== "releasing") {
+        gate.stage = "releasing";
+        gate.unlockFlash = 1;
+        ripple = { x: W / 2, y: FLOOR_Y - 108, radius: 14, alpha: 0.9 };
+      }
+    } else if (gate.sequenceTimer < 3.5) {
+      gate.stage = "opening";
+      gate.openProgress = Math.min(1, (gate.sequenceTimer - 2.0) / 1.5);
+    } else {
+      gate.stage = "open";
+      gate.openProgress = 1;
+      openMessage = "The botanical gate is now open.";
+    }
   }
   if (gate.unlockFlash > 0) {
     gate.unlockFlash = Math.max(0, gate.unlockFlash - dt * 1.4);
