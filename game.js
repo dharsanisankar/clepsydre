@@ -320,6 +320,7 @@ function getCanvasPoint(e) {
 }
 
 function getClepsydraAt(mx, my) {
+  if (currentChamber !== 1) return null;
   for (const c of clepsydras) {
     const left = c.x - 32;
     const right = c.x + 32;
@@ -1878,6 +1879,33 @@ function drawChamberMap() {
   });
 }
 
+function drawFogAndFlicker() {
+  // Rolling low fog banks drifting across the conservatory floor
+  for (const f of fogBanks) {
+    const grad = ctx.createRadialGradient(
+      f.x + f.w / 2,
+      f.y + f.h / 2,
+      20,
+      f.x + f.w / 2,
+      f.y + f.h / 2,
+      f.w * 0.55
+    );
+    grad.addColorStop(0, `rgba(155, 182, 180, ${f.alpha})`);
+    grad.addColorStop(1, "rgba(20, 32, 34, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(f.x, f.y, f.w, f.h);
+  }
+
+  // Subtle eerie flickering light modulation
+  const flickerWave =
+    Math.sin(time * 7.3) * Math.sin(time * 17.1) * Math.sin(time * 3.2);
+  if (flickerWave > 0.72) {
+    const darkAlpha = (flickerWave - 0.72) * 0.55;
+    ctx.fillStyle = `rgba(3, 6, 8, ${Math.min(0.28, darkAlpha)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
 function drawVignette() {
   const vig = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 520);
   vig.addColorStop(0, "rgba(0, 0, 0, 0)");
@@ -1917,14 +1945,16 @@ function update(dt) {
     player.interactPulse = Math.max(0, player.interactPulse - dt * 1.4);
   }
 
-  // Check nearest interactable
+  // Check nearest interactable (only active in Central Clepsydra Atrium)
   let nearest = null;
   let bestDist = 72;
-  for (const item of interactables) {
-    const dist = Math.abs(player.x - item.x);
-    if (dist < bestDist) {
-      bestDist = dist;
-      nearest = item;
+  if (currentChamber === 1) {
+    for (const item of interactables) {
+      const dist = Math.abs(player.x - item.x);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = item;
+      }
     }
   }
   activeInteractable = nearest;
@@ -2066,6 +2096,13 @@ function update(dt) {
     if (s.y > FLOOR_Y + 30) s.y = 80;
   }
 
+  // Animate rolling low fog banks
+  for (const f of fogBanks) {
+    f.x += f.speed * dt;
+    if (f.x > W + 60) f.x = -f.w - 40;
+    if (f.x < -f.w - 60) f.x = W + 40;
+  }
+
   for (const m of motes) {
     m.y += m.speedY * dt;
     if (m.y < 30) {
@@ -2091,6 +2128,7 @@ function render() {
   drawSoundWaves();
   drawMotes();
   drawSporeDrift();
+  drawFogAndFlicker();
   drawVignette();
   drawInteractionUI();
   drawMeasurementHUD();
